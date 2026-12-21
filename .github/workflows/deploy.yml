@@ -25,7 +25,7 @@ jobs:
         run: npm install -g wrangler@4.176.0
 
       - name: Deploy Worker
-        run: wrangler deploy worker.js --name fond-innovation-climatique
+        run: wrangler deploy worker.js --name fond-innovation-climatique --compatibility-date 2026-12-16
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: db861befe08f8b1411b7b64fac1790be
