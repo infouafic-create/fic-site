@@ -78,7 +78,7 @@ export default {
       if (p === "/appels.pdf" && req.method === "GET") return new Response(bytes("pdf"), { headers: { "content-type": "application/pdf", "content-disposition": 'inline; filename="FIC-Appels-a-projets-RDC.pdf"', "cache-control": "public, max-age=3600" } });
       if (p === "/telecharger" && req.method === "GET") return new Response(bytes("pdf"), { headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="FIC-Appels-a-projets-RDC.pdf"' } });
       if (p === "/api/stats" && req.method === "GET") return json(await getStats(env));
-      if (p === "/api/apply" && req.method === "POST") return apply(req, env);
+      if (p === "/api/apply" && req.method === "POST") return await apply(req, env);
       if (p.startsWith("/api/admin/")) return admin(req, env, p);
       return new Response("Page introuvable", { status: 404 });
     } catch (e) {
