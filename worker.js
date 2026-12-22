@@ -420,7 +420,7 @@ $$("[data-pick]").forEach(function(a){a.addEventListener("click",function(){var 
 var f=$("#f");if(!f)return;f.addEventListener("submit",function(e){e.preventDefault();var m=$("#msg");m.textContent="";
 var big=false;$$("input[type=file]",f).forEach(function(i){if(i.files[0]&&i.files[0].size>5242880)big=true});if(big){m.textContent="Un fichier dépasse 5 Mo.";return}
 var o=new FormData(f);o.set("consentement",f.consentement.checked?"true":"false");var b=$("button[type=submit]",f);b.disabled=true;b.textContent="Envoi en cours, ne fermez pas la page…";
-fetch("/api/apply",{method:"POST",body:o}).then(function(r){return r.json()}).then(function(j){if(j.ok){f.hidden=true;$("#ref").textContent=j.ref;$("#ok").hidden=false;$("#ok").scrollIntoView()}else{m.textContent=j.error||"Erreur";b.disabled=false;b.textContent="Envoyer ma candidature"}}).catch(function(){m.textContent="Connexion impossible. Vérifiez votre réseau et réessayez.";b.disabled=false;b.textContent="Envoyer ma candidature"})})})();`;
+fetch("/api/apply",{method:"POST",body:o}).then(async function(r){var raw=await r.text();var j;try{j=JSON.parse(raw)}catch(_){throw new Error("Réponse du serveur illisible (HTTP "+r.status+"). "+raw.slice(0,180))}if(!r.ok||!j||j.ok!==true){m.textContent=(j&&j.error)||("Échec de l’envoi (HTTP "+r.status+").");b.disabled=false;b.textContent="Envoyer ma candidature";return}f.hidden=true;$("#ref").textContent=j.ref;$("#ok").hidden=false;$("#ok").scrollIntoView()}).catch(function(e){m.textContent=e&&e.message?e.message:"Échec de la connexion au serveur. Vérifiez le réseau et réessayez.";b.disabled=false;b.textContent="Envoyer ma candidature"})})})();`;
 
 
 // ===================== FICHIERS INTÉGRÉS (ne pas modifier) =====================
