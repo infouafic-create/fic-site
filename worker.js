@@ -184,9 +184,11 @@ async function apply(req, env) {
   if (!env.SHEETS_WEBHOOK) return json({ ok: false, error: "Service temporairement indisponible. Réessayez plus tard." }, 503);
   let dossier = "";
   try {
-    const r = await fetch(env.SHEETS_WEBHOOK, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ secret: env.SHEETS_SECRET || "", ...rec, files }), redirect: "follow" });
-    const j = await r.json();
-    if (!j.ok) throw new Error("sheets");
+    const r = await fetch(env.SHEETS_WEBHOOK, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8", "accept": "application/json" }, body: JSON.stringify({ secret: env.SHEETS_SECRET || "", ...rec, files }), redirect: "follow" });
+    const raw = (await r.text()).replace(/^\uFEFF/, "").trim();
+    let j;
+    try { j = JSON.parse(raw); } catch (_) { throw new Error("Réponse Google Apps Script invalide (HTTP " + r.status + ")."); }
+    if (!r.ok || !j || j.ok !== true) throw new Error("Google Apps Script a refusé l'enregistrement (HTTP " + r.status + ").");
     dossier = j.dossier || "";
   } catch (_) { return json({ ok: false, error: "L'enregistrement a échoué. Aucune donnée n'a été perdue : réessayez dans un instant." }, 502); }
 
