@@ -406,7 +406,27 @@ if(j.ok){f.reset();m.textContent="✅ Accusé de réception : votre message a bi
 <div><h3>Contact</h3><p>Renseignements généraux et suivi des dossiers déjà transmis.</p><p><a class="btn" href="#message">Nous écrire</a></p><p class="small">Aucun dossier n'est accepté par ce formulaire de contact.</p></div>
 <div><h3>Liens</h3><p><a href="#appels">Appels à projets</a><br><a href="#documents">Documents</a><br><a href="#faq">FAQ</a><br><a href="#archives">Archives</a></p></div></div>
 <div class="wrap small credits">Crédits médias : vidéo NASA Scientific Visualization Studio ; photos Wikimedia Commons (Maurice Yap ; Kate Holt/AusAID, CC BY 2.0 ; autres auteurs sur Commons).<br>© ${new Date().getFullYear()} ${esc(SITE_NAME)}</div></footer>
-<script>var DL=${JSON.stringify(DEADLINE)};var SLN=${slides.length};${JS}</script></body></html>`;
+<script>var DL=${JSON.stringify(DEADLINE)};var SLN=${slides.length};${JS}</script><style>#nav,.burger{display:none!important}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;background:#fff;width:100%;box-sizing:border-box}
+.tabs a{flex:0 0 auto;font-size:1.12rem;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:30px;background:#eef2f1;color:#17302d}
+.tabs a.on{background:var(--c);color:#fff}
+body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark),body[data-p] #financeurs{background:var(--bg)}
+body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark) h2,body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark) .eyebrow{color:var(--c)}
+body[data-p] .cc{border-top-color:var(--c)}</style>
+<script>(function(){var P=[["accueil","Accueil","#14532d","#f7faf7"],["apropos","Le FIC","#0f766e","#ecfaf8"],["appels","Appels","#1d4ed8","#eef4ff"],["solutions","Solutions","#9a3412","#fff3ec"],["candidature","Candidater","#6d28d9","#f5f0ff"],["message","Contact","#9d174d","#fff0f6"],["faq","FAQ","#334155","#f1f5f9"]];
+var M={genre:"accueil",apropos:"apropos",axes:"apropos",impact:"apropos",appels:"appels",documents:"appels",processus:"appels",defis:"solutions",solutions:"solutions",candidature:"candidature",message:"message",faq:"faq",archives:"faq",financeurs:"faq"};
+var main=document.getElementById("accueil"),B=[],c="accueil";
+Array.prototype.forEach.call(main.children,function(x){if(x.tagName!=="SECTION")return;c=M[x.id]||c;x.dataset.page=c;B.push(x)});
+var fin=document.getElementById("financeurs");if(fin){fin.dataset.page="faq";B.push(fin)}
+var bar=document.createElement("div");bar.className="tabs";P.forEach(function(p){var a=document.createElement("a");a.href="#"+p[0];a.textContent=p[1];bar.appendChild(a)});
+var head=document.querySelector("header.top");head.appendChild(bar);head.style.flexWrap="wrap";
+function show(){var h=location.hash.slice(1)||"accueil";if(h==="contact")h="message";var el=h==="accueil"?null:document.getElementById(h),box=el&&el.closest("[data-page]"),id=box?box.dataset.page:"accueil";
+var p=P.filter(function(x){return x[0]===id})[0];document.body.dataset.p=id;document.body.style.setProperty("--c",p[2]);document.body.style.setProperty("--bg",p[3]);
+B.forEach(function(x){x.style.display=x.dataset.page===id?"":"none"});
+Array.prototype.forEach.call(bar.children,function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+id)});
+if(el&&el!==box&&h!==id)el.scrollIntoView();else window.scrollTo(0,0)}
+window.addEventListener("hashchange",show);show()})();</script>
+</body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 }
 
