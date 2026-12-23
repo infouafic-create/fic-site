@@ -1,0 +1,20 @@
+{
+  "name": "fond-innovation-climatique",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-16",
+  "keep_vars": true,
+  "vars": {
+    "SHEETS_WEBHOOK": "https://script.google.com/macros/s/AKfycbxcvL0eCSrp9EMrKSq1ol0T4GHjcLE5vmM3QfSpJYH2KOfvUZlqcufIu_35BcPzqGsDgQ/exec"
+  },
+  "kv_namespaces": [
+    { "binding": "FIC_KV", "id": "13784d9a84fc4c75bdc13828f5130a97" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fond-innovation-climat-db",
+      "database_id": "ff526dbf-46f4-419c-9cdf-1133955037c6"
+    }
+  ],
+  "observability": { "enabled": true }
+}
