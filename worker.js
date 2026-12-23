@@ -42,7 +42,7 @@ const CALLS = [
   { id: "2", nom: "Jeunes bâtisseurs verts", titre: "Entrepreneuriat des jeunes et coopératives agricoles", fic: 45000, local: 8000, total: 53000,
     resume: "Subvention partielle pour des micro-entreprises et coopératives agricoles climato-intelligentes.",
     zone: "Zones agricoles et périurbaines de la RDC (provinces de l'Est ou autres territoires à fort potentiel agricole).",
-    cible: "20 jeunes entrepreneurs (au moins 50 % de femmes) et 10 coopératives agricoles (≈ 600 membres).",
+    cible: "20 entrepreneurs (au moins 50 % de femmes) et 10 coopératives agricoles (≈ 600 membres).",
     points: ["30 plans d'affaires climato-intelligents, formation et incubation", "Cofinancement jusqu'à 90 % (autres porteurs) et 85 % (coopératives)", "Accès aux marchés, à l'épargne et au crédit ; 25 entreprises pérennes visées"],
     elig: "Entreprises, PME, ONG et porteurs de projets individuels légalement représentés, ainsi que les associations, coopératives et structures communautaires légalement constituées en RDC, sans critère d’âge. Coopératives : au moins 20 membres. Apport obligatoire : 15 % (coopératives) et 10 % (autres porteurs). Exclus : déforestation, pesticides interdits, activités non vertes." },
   { id: "3", nom: "Déchets, ressources d'avenir", titre: "Gestion des déchets et économie circulaire", fic: 47000, local: 7000, total: 54000,
@@ -76,6 +76,8 @@ export default {
       if (p === "/appels.pdf" && req.method === "GET") return new Response(bytes("pdf"), { headers: { "content-type": "application/pdf", "content-disposition": 'inline; filename="FIC-Appels-a-projets-RDC.pdf"', "cache-control": "public, max-age=3600" } });
       if (p === "/telecharger" && req.method === "GET") return new Response(bytes("pdf"), { headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="FIC-Appels-a-projets-RDC.pdf"' } });
       if (p === "/api/stats" && req.method === "GET") return json(await getStats(env));
+      if (p === "/robots.txt") return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://fond-innovation-climatique.info-uafic.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (p === "/sitemap.xml") return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://fond-innovation-climatique.info-uafic.workers.dev/</loc></url></urlset>', { headers: { "content-type": "application/xml; charset=utf-8" } });
       if (p === "/api/contact" && req.method === "POST") return await contact(req, env);
       if (p === "/api/apply" && req.method === "POST") return await apply(req, env);
       if (p === "/api/status" && req.method === "GET") {
@@ -111,10 +113,10 @@ const IMG_BUKAVU = cm("Bukavu, DR congo, 2020.jpg");
 const DEFAULT_SLIDES = [
   { video: "https://svs.gsfc.nasa.gov/vis/a000000/a004100/a004162/Congo_forest_cover_EVIBrowning.mp4", poster: IMG_KIVU, kicker: "Bassin du Congo", titre: "Accélérer les solutions pour la planète", texte: "Le FIC finance des projets locaux qui renforcent la résilience des communautés congolaises face au changement climatique.", credit: "Vidéo : NASA Scientific Visualization Studio", cta: [["Voir les appels à projets", "#appels"], ["Découvrir le FIC", "#apropos"]] },
   { image: IMG_KIVU, kicker: "Eaux vives", titre: "Protéger nos lacs, rivières et espèces aquatiques", texte: "Restauration des berges et zones humides, réduction des pollutions et pêche durable : 12 communautés riveraines mobilisées.", credit: "Photo : Maurice Yap, Wikimedia Commons", cta: [["Appel 1 — Eaux vives", "#appel-1"]] },
-  { image: IMG_NURSERY, kicker: "Jeunes bâtisseurs verts", titre: "Des emplois verts pour les jeunes et les coopératives", texte: "Subvention partielle, formation et accès aux marchés pour 20 jeunes entrepreneurs et 10 coopératives agricoles climato-intelligentes.", credit: "Photo : Kate Holt / AusAID, CC BY 2.0, Wikimedia Commons", cta: [["Appel 2 — Jeunes bâtisseurs verts", "#appel-2"]] },
+  { image: IMG_NURSERY, kicker: "Jeunes bâtisseurs verts", titre: "Des emplois verts pour les jeunes et les coopératives", texte: "Subvention partielle, formation et accès aux marchés pour 20 entrepreneurs et 10 coopératives agricoles climato-intelligentes.", credit: "Photo : Kate Holt / AusAID, CC BY 2.0, Wikimedia Commons", cta: [["Appel 2 — Jeunes bâtisseurs verts", "#appel-2"]] },
   { image: IMG_BUKAVU, kicker: "Déchets, ressources d'avenir", titre: "Transformer les déchets en ressources", texte: "Pré-collecte, compostage, recyclage et gestion sécurisée des déchets spéciaux pour des quartiers plus sains.", credit: "Photo : Wikimedia Commons", cta: [["Appel 3 — Déchets et économie circulaire", "#appel-3"]] },
   { image: IMG_PLANTER, kicker: "Restaurer et reboiser", titre: "Planter aujourd'hui la résilience de demain", texte: "Adaptation, atténuation et protection de la biodiversité : chaque projet financé est suivi, évalué et rendu public.", credit: "Photo : Wikimedia Commons", cta: [["Comment ça marche", "#processus"]] },
-  { kicker: "Candidatures ouvertes", titre: "Déposez votre dossier en ligne, date limite du 15 janvier prolongée au 20 janvier 2027", texte: "Un seul formulaire, trois documents à joindre. Suivi des dossiers transmis par WhatsApp.", cta: [["Candidater maintenant", "#candidature"], ["Télécharger le document des appels", "/telecharger"]] }
+  { kicker: "Candidatures ouvertes", titre: "Déposez votre dossier en ligne, date limite du 15 janvier prolongée au 20 janvier 2027", texte: "Un seul formulaire, trois documents à joindre. Suivi des dossiers par le formulaire de contact.", cta: [["Candidater maintenant", "#candidature"], ["Télécharger le document des appels", "/telecharger"]] }
 ];
 async function getSlides(env) {
   try { const s = await env.FIC_KV.get("slides", "json"); if (Array.isArray(s) && s.length) return s; } catch (_) {}
@@ -142,6 +144,10 @@ const DOCS = [["doc_note", "Note de projet"], ["doc_admin", "Pièces administrat
 const MAX_FILE = 5 * 1024 * 1024, MAX_TOTAL = 12 * 1024 * 1024;
 const OK_EXT = /\.(pdf|docx?|jpe?g|png)$/i;
 
+async function enBase64(f) {
+  const buf = await f.arrayBuffer(), u = new Uint8Array(buf);
+  return typeof u.toBase64 === "function" ? u.toBase64() : b64(buf);
+}
 async function contact(req, env) {
   const fd = await req.formData();
   if (fd.get("website")) return json({ ok: true, ref: "MSG-OK" });
@@ -196,7 +202,7 @@ async function apply(req, env) {
     if (!OK_EXT.test(f.name)) return json({ ok: false, error: label + " : formats acceptés PDF, Word, JPG, PNG." }, 400);
     if (f.size > MAX_FILE) return json({ ok: false, error: label + " : fichier trop lourd (5 Mo maximum)." }, 400);
     total += f.size;
-    files.push({ champ: label, nom: f.name, type: f.type || "application/octet-stream", data: b64(await f.arrayBuffer()) });
+    files.push({ champ: label, nom: f.name, type: f.type || "application/octet-stream", data: await enBase64(f) });
   }
   if (total > MAX_TOTAL) return json({ ok: false, error: "Taille totale des documents trop grande (12 Mo maximum)." }, 400);
 
@@ -329,14 +335,14 @@ async function page(env) {
     ["Comment suivre mon dossier ?", "Par le formulaire de contact du site, uniquement pour les renseignements généraux et le suivi des dossiers déjà transmis via le formulaire."]
   ].map(f => '<details class="q"><summary>' + esc(f[0]) + '</summary><p>' + esc(f[1]) + '</p></details>').join("");
 
-  const objectifs = [["40", "hectares de berges et zones humides restaurés"], ["30", "projets cofinancés (20 jeunes, 10 coopératives)"], ["2 500", "ménages desservis par la filière déchets"], ["120", "emplois verts créés ou maintenus"], ["45", "collecteurs jeunes et femmes équipés"], ["12", "communautés riveraines mobilisées"]].map(o => '<div class="stat"><strong>' + o[0] + '</strong><span>' + o[1] + '</span></div>').join("");
+  const objectifs = [["40", "hectares de berges et zones humides restaurés"], ["30", "projets cofinancés (20 entrepreneurs, 10 coopératives)"], ["2 500", "ménages desservis par la filière déchets"], ["120", "emplois verts créés ou maintenus"], ["45", "collecteurs jeunes et femmes équipés"], ["12", "communautés riveraines mobilisées"]].map(o => '<div class="stat"><strong>' + o[0] + '</strong><span>' + o[1] + '</span></div>').join("");
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(SITE_NAME)} (FIC) — ${esc(TAGLINE)}</title>
-<meta name="description" content="Le FIC finance des projets locaux de résilience climatique en RDC : eaux et biodiversité aquatique, entrepreneuriat vert des jeunes, économie circulaire. Appels à projets ouverts.">
+<meta name="description" content="Le FIC finance des projets locaux de résilience climatique en RDC : eaux et biodiversité aquatique, entrepreneuriat vert, économie circulaire. Appels à projets ouverts.">
 <meta property="og:title" content="${esc(SITE_NAME)} (FIC)"><meta property="og:description" content="${esc(TAGLINE)}"><meta property="og:image" content="/logo.webp"><meta name="theme-color" content="#14532D"><link rel="icon" href="/logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<style>${CSS}</style></head><body>
+<link rel="canonical" href="https://fond-innovation-climatique.info-uafic.workers.dev/">${env.GOOGLE_VERIFICATION ? '<meta name="google-site-verification" content="' + esc(env.GOOGLE_VERIFICATION) + '">' : ""}<style>${CSS}</style></head><body>
 <header class="top"><div class="bar2"><a class="brand" href="#accueil" aria-label="${esc(SITE_NAME)} — accueil"><img src="/logo.webp" alt="Logo FIC — Fonds pour l'Innovation Climatique" width="120" height="77"></a>
 <button class="burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
 <nav id="nav"><a href="#apropos">À propos</a><a href="#axes">Nos axes</a><a href="#processus">Processus</a><a href="#appels">Appels à projets</a><a href="#documents">Documents</a><a href="#defis">Défis</a><a href="#solutions">Solutions</a><a href="#genre">Genre</a><a href="#odd">ODD</a><a href="#message">Contact</a><a href="#faq">FAQ</a><a href="#archives">Archives</a><a class="cta" href="${open ? "#candidature" : "#archives"}">${open ? "Candidater" : "Archives"}</a></nav></div></header>
@@ -426,6 +432,46 @@ B.forEach(function(x){x.style.display=x.dataset.page===id?"":"none"});
 Array.prototype.forEach.call(bar.children,function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+id)});
 if(el&&el!==box&&h!==id)el.scrollIntoView();else window.scrollTo(0,0)}
 window.addEventListener("hashchange",show);show()})();</script>
+<style>header.top{position:static!important}
+.tabs{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;padding:10px!important}
+.tabs a{font-size:26px!important;text-align:center;border-radius:14px!important;padding:10px 4px!important;color:#fff!important;background:var(--t)!important;opacity:.82}
+.tabs a.on{opacity:1;outline:4px solid #111;outline-offset:-4px}
+.tabs a:last-child{grid-column:1/-1}@media(min-width:800px){.tabs{grid-template-columns:repeat(7,auto);justify-content:center}.tabs a:last-child{grid-column:auto}}
+.ban{padding:34px 20px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--c),var(--c2))}
+.ban b{display:block;font-size:36px;line-height:1.15}.ban span{display:block;font-size:20px;margin-top:8px}
+main{transform-origin:left center}main.turn{animation:turn .7s ease-out}
+@keyframes turn{from{transform:perspective(1200px) rotateY(-75deg);opacity:.2}to{transform:perspective(1200px) rotateY(0);opacity:1}}
+html,body{overflow-x:hidden}
+@media(prefers-reduced-motion:reduce){main.turn{animation:none}}</style>
+<script>(function(){var T={accueil:["Agissons pour le climat","Votre idée peut changer votre communauté","#0b7a3b"],apropos:["Qui sommes-nous ?","Des solutions locales, un impact durable","#00a693"],appels:["Financez votre projet","Trois appels ouverts en RDC","#2563ff"],solutions:["Des problèmes aux solutions","Découvrez comment agir","#ff5a00"],candidature:["Candidatez maintenant","Simple et entièrement en ligne","#9d00ff"],message:["Parlons-en","Écrivez-nous, nous vous lisons","#ff0f7b"],faq:["Vos questions","Des réponses claires","#0077e6"]};
+var main=document.getElementById("accueil"),ban=document.createElement("div"),ids=Object.keys(T),last="";ban.className="ban";main.insertBefore(ban,main.firstChild);
+var tabs=document.querySelectorAll(".tabs a");Array.prototype.forEach.call(tabs,function(a){a.style.setProperty("--t",T[a.getAttribute("href").slice(1)][2])});
+function theme(){var id=document.body.dataset.p,t=T[id];document.body.style.setProperty("--c",t[2]);document.body.style.setProperty("--c2","#0f172a");ban.innerHTML="<b>"+t[0]+"</b><span>"+t[1]+"</span>";
+if(last&&last!==id){main.classList.remove("turn");void main.offsetWidth;main.classList.add("turn");if(!location.hash||location.hash.slice(1)===id)window.scrollTo(0,0)}last=id}
+window.addEventListener("hashchange",theme);theme();
+var x=0,y=0;main.addEventListener("touchstart",function(e){x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
+main.addEventListener("touchend",function(e){var dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.abs(dx)<90||Math.abs(dx)<2*Math.abs(dy)||e.target.closest(".slider,.dp,form,table"))return;var i=ids.indexOf(last)+(dx<0?1:-1);if(i>=0&&i<ids.length)location.hash=ids[i]},{passive:true})})();</script>
+<style>.sh{position:relative;height:330px;overflow:hidden;color:#fff;background:var(--c)}
+.sh div{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:24px 20px 34px;background-size:cover;background-position:center;opacity:0;transition:all 1s}
+.sh.sh div.on{opacity:1;transform:none;clip-path:inset(0);filter:none}
+.sh b{font-size:34px;line-height:1.15;text-shadow:0 2px 8px #000}.sh span{font-size:20px;margin-top:8px;text-shadow:0 2px 8px #000}
+.sh.glisse div{transform:translateX(100%)}.sh.zoom div{transform:scale(1.5)}.sh.monte div{transform:translateY(100%)}
+.sh.cube div{transform:perspective(900px) rotateY(90deg)}.sh.tourne div{transform:rotate(12deg) scale(.6)}.sh.rideau div{clip-path:inset(0 100% 0 0)}
+@media(prefers-reduced-motion:reduce){.sh div{transition:none}}</style>
+<script>(function(){var I=["${IMG_KIVU}","${IMG_NURSERY}","${IMG_BUKAVU}","${IMG_PLANTER}"];
+var D={apropos:["glisse","#00c2a8","#0057ff",[["Qui sommes-nous ?","Des solutions locales pour le climat"],["Proches des communautés","Eaux, agriculture et déchets"],["Transparence","Des critères publiés"]]],
+appels:["zoom","#2563ff","#8b00ff",[["Financez votre projet","Trois appels ouverts en RDC"],["Jusqu’à 47 000 $","Selon l’appel choisi"],["20 janvier 2027","Date limite prolongée"]]],
+solutions:["monte","#ff6a00","#e6005c",[["Eaux vives","Protéger les lacs et les rivières"],["Emplois verts","Entreprendre face au climat"],["Zéro gaspillage","Faire des déchets une ressource"]]],
+candidature:["cube","#9d00ff","#ff2e93",[["Candidatez","Entièrement en ligne"],["Trois documents","Note, pièces et engagements"],["Votre référence","Conservez-la après l’envoi"]]],
+message:["tourne","#ff0f7b","#ff9500",[["Parlons-en","Écrivez au FIC"],["Une question ?","Utilisez le formulaire"]]],
+faq:["rideau","#0090ff","#00b341",[["Vos questions","Des réponses claires"],["Qui peut candidater ?","Découvrez les conditions"]]]};
+var main=document.getElementById("accueil"),box=document.createElement("div"),t;main.insertBefore(box,main.firstChild);
+function diapo(){var old=main.querySelector(".ban");if(old)old.style.display="none";clearInterval(t);var d=D[document.body.dataset.p];box.innerHTML="";box.className="";if(!d)return;
+box.className="sh "+d[0];box.style.setProperty("--c",d[1]);
+d[3].forEach(function(x,n){var v=document.createElement("div");v.style.backgroundImage="linear-gradient(160deg,"+d[1]+"99,"+d[2]+"dd),url('"+I[(n+d[0].length)%I.length]+"')";v.innerHTML="<b>"+x[0]+"</b><span>"+x[1]+"</span>";box.appendChild(v)});
+var i=0,a=box.children;setTimeout(function(){if(a[0])a[0].classList.add("on")},50);
+t=setInterval(function(){a[i].classList.remove("on");i=(i+1)%a.length;a[i].classList.add("on")},4000)}
+window.addEventListener("hashchange",diapo);diapo()})();</script>
 </body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 }
@@ -492,7 +538,7 @@ var fini=false,essais=0,suivi=null;
 function recu(ref){if(fini)return;fini=true;clearInterval(suivi);f.hidden=true;f.style.display="none";$("#ref").textContent=ref;$("#ok").hidden=false;$("#ok").scrollIntoView()}
 function echec(t){if(fini)return;fini=true;clearInterval(suivi);m.textContent=t;b.disabled=false;b.textContent="Envoyer ma candidature"}
 suivi=setInterval(function(){essais++;fetch("/api/status?j="+jeton,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(j.ok)recu(j.ref)}).catch(function(){});if(essais>=30)echec("Confirmation non reçue. Avant tout nouvel envoi, vérifiez auprès du FIC avec le formulaire de contact.")},10000);
-fetch("/api/apply",{method:"POST",body:o}).then(function(r){return r.json()}).then(function(j){if(j.ok)recu(j.ref);else echec(j.error||"Erreur")}).catch(function(){m.textContent="Vérification de la réception en cours, patientez…"})})})();`;
+fetch("/api/apply",{method:"POST",body:o}).then(function(r){return r.json().catch(function(){return {error:"Le serveur a échoué (code "+r.status+"). Avant de renvoyer, contactez le FIC par le formulaire de contact."}})}).then(function(j){if(j.ok)recu(j.ref);else echec(j.error||"Erreur")}).catch(function(){m.textContent="Vérification de la réception en cours, patientez…"})})})();`;
 
 
 // ===================== FICHIERS INTÉGRÉS (ne pas modifier) =====================
