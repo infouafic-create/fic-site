@@ -67,7 +67,14 @@ const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, header
 
 // ===================== ROUTES =====================
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env, ctx) {
+    const l = await env.FIC_KV.list({ prefix: "att:", limit: 3 });
+    for (const k of l.keys) {
+      const m = k.metadata || {};
+      if (Date.now() - (m.quand || 0) > 600000 && (m.essais || 0) < 3) await versGoogle(env, k.name.slice(4), m);
+    }
+  },
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
@@ -79,7 +86,7 @@ export default {
       if (p === "/robots.txt") return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://fond-innovation-climatique.info-uafic.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
       if (p === "/sitemap.xml") return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://fond-innovation-climatique.info-uafic.workers.dev/</loc></url></urlset>', { headers: { "content-type": "application/xml; charset=utf-8" } });
       if (p === "/api/contact" && req.method === "POST") return await contact(req, env);
-      if (p === "/api/apply" && req.method === "POST") return await apply(req, env);
+      if (p === "/api/apply" && req.method === "POST") return await apply(req, env, ctx);
       if (p === "/api/status" && req.method === "GET") {
         const jeton = url.searchParams.get("j") || "";
         const ref = /^[a-z0-9-]{10,40}$/i.test(jeton) ? await env.FIC_KV.get("ack:" + jeton) : null;
@@ -167,57 +174,79 @@ async function contact(req, env) {
   return json({ ok: true, ref });
 }
 
-async function apply(req, env) {
+// Corps reçu : 1re ligne = champs (JSON), puis la liste des fichiers déjà encodés par le navigateur.
+// Les fichiers sont transmis à Google en flux, sans être retraités (très peu de calcul).
+// Envoie vers Google un dossier en attente ; il reste conservé dans KV tant que Google n'a pas confirmé.
+async function versGoogle(env, ref, meta) {
+  const cle = "att:" + ref;
+  try {
+    const corps = await env.FIC_KV.get(cle);
+    if (!corps) return;
+    let r = await fetch(env.SHEETS_WEBHOOK, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, redirect: "manual",
+      body: new Blob([corps.slice(0, -1), ',"secret":' + JSON.stringify(env.SHEETS_SECRET || "") + "}"]) });
+    if (r.status >= 300 && r.status < 400) r = await fetch(r.headers.get("location"));
+    const j = await r.json();
+    if (!j.ok) throw new Error("refus");
+    await env.FIC_KV.delete(cle);
+    const db = getDB(env);
+    if (db && j.dossier) await db.prepare("UPDATE fic_candidatures SET dossier_drive = ?1 WHERE ref = ?2").bind(j.dossier, ref).run();
+  } catch (_) {
+    const corps = await env.FIC_KV.get(cle);
+    if (corps) await env.FIC_KV.put(cle, corps, { metadata: { quand: Date.now(), essais: (meta.essais || 0) + 1 } });
+  }
+}
+async function apply(req, env, ctx) {
   if (!isOpen()) return json({ ok: false, error: "La date limite est dépassée : les candidatures sont closes." }, 403);
-  let fd;
-  try { fd = await req.formData(); } catch (_) { return json({ ok: false, error: "Données invalides." }, 400); }
-  if (fd.get("website")) return json({ ok: true, ref: "FIC-OK" }); // anti-robot
+  const taille = Number(req.headers.get("content-length") || 0);
+  if (!taille || !req.body) return json({ ok: false, error: "Données invalides. Actualisez la page." }, 400);
+  if (taille > 17 * 1024 * 1024) return json({ ok: false, error: "Taille totale des documents trop grande (12 Mo maximum)." }, 400);
 
-  const ip = req.headers.get("cf-connecting-ip") || "x";
-  const rk = "rl:" + ip;
+  const reader = req.body.getReader(), morceaux = []; let lus = 0, reste = null;
+  while (!reste) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const i = value.indexOf(10);
+    if (i < 0) { morceaux.push(value); lus += value.length; }
+    else { morceaux.push(value.subarray(0, i)); lus += i; reste = value.subarray(i + 1); }
+    if (lus > 30000) break;
+  }
+  let d = null;
+  if (reste && lus <= 30000) { try { d = JSON.parse(await new Blob(morceaux).text()); } catch (_) {} }
+  if (!d) return json({ ok: false, error: "Données invalides. Actualisez la page." }, 400);
+  if (d.website) return json({ ok: true, ref: "FIC-OK" });
+
+  const rk = "rl:" + (req.headers.get("cf-connecting-ip") || "x");
   const n = parseInt((await env.FIC_KV.get(rk)) || "0", 10);
-  if (n >= 5) return json({ ok: false, error: "Trop de tentatives. Réessayez plus tard." }, 429);
+  if (n >= 10) return json({ ok: false, error: "Trop de tentatives. Réessayez dans une heure." }, 429);
   await env.FIC_KV.put(rk, String(n + 1), { expirationTtl: 3600 });
 
-  const call = CALLS.find(c => c.id === String(fd.get("appel")));
-  const t = (k, max = 200) => String(fd.get(k) == null ? "" : fd.get(k)).trim().slice(0, max);
+  const call = CALLS.find(c => c.id === String(d.appel));
+  const t = (k, max = 200) => String(d[k] == null ? "" : d[k]).trim().slice(0, max);
+  const nb = k => Math.round(Number(d[k])) || 0;
   const rec = {
     appel: call ? "Appel " + call.id + " — " + call.nom : "",
     organisation: t("organisation"), statut: t("statut"), enregistrement: t("enregistrement"),
-    province: t("province"), territoire: t("territoire"),
-    responsable: t("responsable"), whatsapp: t("whatsapp", 30),
+    province: t("province"), territoire: t("territoire"), responsable: t("responsable"), whatsapp: t("whatsapp", 30),
     titre: t("titre", 250), resume: t("resume", 2500), beneficiaires: t("beneficiaires", 500),
-    budget_total: Math.round(Number(fd.get("budget_total"))) || 0, part_fic: Math.round(Number(fd.get("part_fic"))) || 0, apport_local: Math.round(Number(fd.get("apport_local"))) || 0
+    budget_total: nb("budget_total"), part_fic: nb("part_fic"), apport_local: nb("apport_local")
   };
   for (const k of ["appel", "organisation", "statut", "province", "responsable", "whatsapp", "titre", "resume"]) if (!rec[k]) return json({ ok: false, error: "Veuillez remplir tous les champs obligatoires." }, 400);
   if (!/^\+?[0-9 ().-]{8,20}$/.test(rec.whatsapp)) return json({ ok: false, error: "Numéro WhatsApp invalide." }, 400);
-  if (fd.get("consentement") !== "true") return json({ ok: false, error: "Vous devez certifier l'exactitude des informations." }, 400);
+  if (d.consentement !== "true") return json({ ok: false, error: "Vous devez certifier l'exactitude des informations." }, 400);
   if (rec.part_fic <= 0 || rec.part_fic > call.fic) return json({ ok: false, error: "La part demandée au FIC doit être comprise entre 1 $ et " + usd(call.fic) + " pour cet appel." }, 400);
   if (rec.budget_total < rec.part_fic + rec.apport_local) return json({ ok: false, error: "Le budget total doit être au moins égal à la part FIC + l'apport local." }, 400);
-
-  const files = []; let total = 0;
-  for (const [field, label] of DOCS) {
-    const f = fd.get(field);
-    if (!f || typeof f === "string" || !f.size) return json({ ok: false, error: "Document manquant : " + label + "." }, 400);
-    if (!OK_EXT.test(f.name)) return json({ ok: false, error: label + " : formats acceptés PDF, Word, JPG, PNG." }, 400);
-    if (f.size > MAX_FILE) return json({ ok: false, error: label + " : fichier trop lourd (5 Mo maximum)." }, 400);
-    total += f.size;
-    files.push({ champ: label, nom: f.name, type: f.type || "application/octet-stream", data: await enBase64(f) });
-  }
-  if (total > MAX_TOTAL) return json({ ok: false, error: "Taille totale des documents trop grande (12 Mo maximum)." }, 400);
 
   const ref = "FIC-" + new Date().getFullYear() + "-" + crypto.randomUUID().slice(0, 8).toUpperCase();
   rec.ref = ref; rec.date = new Date().toISOString();
 
-  // 1) Google Drive (documents) + Google Sheets (ligne) via Apps Script
+  // 1) Mise en sécurité du dossier complet avant de confirmer
   if (!env.SHEETS_WEBHOOK) return json({ ok: false, error: "Service temporairement indisponible. Réessayez plus tard." }, 503);
-  let dossier = "";
-  try {
-    const r = await fetch(env.SHEETS_WEBHOOK, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ secret: env.SHEETS_SECRET || "", ...rec, files }), redirect: "follow" });
-    const j = await r.json();
-    if (!j.ok) throw new Error("sheets");
-    dossier = j.dossier || "";
-  } catch (_) { return json({ ok: false, error: "L'enregistrement a échoué. Aucune donnée n'a été perdue : réessayez dans un instant." }, 502); }
+  const parts = [reste];
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); }
+  const attente = await new Blob(['{"files":', ...parts, "," + JSON.stringify({ ...rec, type: "candidature" }).slice(1)]).arrayBuffer();
+  const meta = { quand: Date.now(), essais: 0 };
+  await env.FIC_KV.put("att:" + ref, attente, { metadata: meta });
+  const dossier = "";
 
   // 2) Base D1 du FIC (table dédiée, les autres tables ne sont pas touchées)
   const db = getDB(env);
@@ -228,10 +257,11 @@ async function apply(req, env) {
         .bind(ref, rec.date, rec.appel, rec.organisation, rec.statut, rec.enregistrement, rec.province, rec.territoire, rec.responsable, rec.whatsapp, rec.titre, rec.resume, rec.beneficiaires, rec.budget_total, rec.part_fic, rec.apport_local, dossier).run();
     } catch (_) { await env.FIC_KV.put("d1_failed:" + ref, JSON.stringify(rec)); }
   }
-  const jeton = String(fd.get("jeton") || "");
+  const jeton = String(d.jeton || "");
   if (/^[a-z0-9-]{10,40}$/i.test(jeton)) {
     try { await env.FIC_KV.put("ack:" + jeton, ref, { expirationTtl: 86400 }); } catch (_) {}
   }
+  ctx.waitUntil(versGoogle(env, ref, meta));
   return json({ ok: true, ref });
 }
 
@@ -532,13 +562,32 @@ if("IntersectionObserver" in window&&!reduce){var io=new IntersectionObserver(fu
 $$("[data-pick]").forEach(function(a){a.addEventListener("click",function(){var s=$("[name=appel]");if(s)s.value=a.getAttribute("data-pick")})});
 var f=$("#f");if(!f)return;f.addEventListener("submit",function(e){e.preventDefault();var m=$("#msg");m.textContent="";
 var big=false;$$("input[type=file]",f).forEach(function(i){if(i.files[0]&&i.files[0].size>5242880)big=true});if(big){m.textContent="Un fichier dépasse 5 Mo.";return}
-var o=new FormData(f);o.set("consentement",f.consentement.checked?"true":"false");var b=$("button[type=submit]",f);b.disabled=true;b.textContent="Envoi en cours, ne fermez pas la page…";
-var jeton=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12);o.set("jeton",jeton);
-var fini=false,essais=0,suivi=null;
-function recu(ref){if(fini)return;fini=true;clearInterval(suivi);f.hidden=true;f.style.display="none";$("#ref").textContent=ref;$("#ok").hidden=false;$("#ok").scrollIntoView()}
-function echec(t){if(fini)return;fini=true;clearInterval(suivi);m.textContent=t;b.disabled=false;b.textContent="Envoyer ma candidature"}
-suivi=setInterval(function(){essais++;fetch("/api/status?j="+jeton,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(j.ok)recu(j.ref)}).catch(function(){});if(essais>=30)echec("Confirmation non reçue. Avant tout nouvel envoi, vérifiez auprès du FIC avec le formulaire de contact.")},10000);
-fetch("/api/apply",{method:"POST",body:o}).then(function(r){return r.json().catch(function(){return {error:"Le serveur a échoué (code "+r.status+"). Avant de renvoyer, contactez le FIC par le formulaire de contact."}})}).then(function(j){if(j.ok)recu(j.ref);else echec(j.error||"Erreur")}).catch(function(){m.textContent="Vérification de la réception en cours, patientez…"})})})();`;
+var b=$("button[type=submit]",f);
+var DOCS=${JSON.stringify(DOCS)},champs={};new FormData(f).forEach(function(v,k){if(typeof v==="string")champs[k]=v});
+champs.consentement=f.consentement.checked?"true":"false";
+var liste=[],total=0;for(var k=0;k<DOCS.length;k++){var fic=f.elements[DOCS[k][0]].files[0];
+if(!fic){m.textContent="Document manquant : "+DOCS[k][1];return}
+var ext=fic.name.split(".").pop().toLowerCase();if(["pdf","doc","docx","jpg","jpeg","png"].indexOf(ext)<0){m.textContent=DOCS[k][1]+" : formats acceptés PDF, Word, JPG, PNG.";return}
+total+=fic.size;liste.push([DOCS[k][1],fic])}
+if(total>12582912){m.textContent="Les trois documents dépassent 12 Mo au total.";return}
+var jeton=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12);champs.jeton=jeton;
+b.disabled=true;b.textContent="Préparation des documents…";
+var fini=false,suivi=null,essais=0;
+function arret(){fini=true;clearInterval(suivi)}
+function recu(ref){if(fini)return;arret();f.hidden=true;f.style.display="none";$("#ref").textContent=ref;$("#ok").hidden=false;$("#ok").scrollIntoView()}
+function echec(t){if(fini)return;arret();m.textContent=t;b.disabled=false;b.textContent="Envoyer ma candidature"}
+function verifier(){if(suivi||fini)return;suivi=setInterval(function(){essais++;fetch("/api/status?j="+jeton,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(j.ok)recu(j.ref)}).catch(function(){});if(essais>=18)echec("Confirmation non reçue. Avant tout nouvel envoi, contactez le FIC par le formulaire de contact.")},10000)}
+function alleger(fic){return new Promise(function(ok){if(!/[.](jpe?g|png)$/i.test(fic.name)||fic.size<300000)return ok(fic);
+var u=URL.createObjectURL(fic),im=new Image();im.onerror=function(){ok(fic)};im.onload=function(){var r=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*r;c.height=im.height*r;var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+c.toBlob(function(bl){ok(bl&&bl.size<fic.size?new File([bl],fic.name.replace(/[.][a-z]+$/i,".jpg"),{type:"image/jpeg"}):fic)},"image/jpeg",0.8)};im.src=u})}
+Promise.all(liste.map(function(x){return alleger(x[1]).then(function(y){x[1]=y;return x})})).then(function(){return Promise.all(liste.map(function(x){return new Promise(function(ok,non){var l=new FileReader();l.onload=function(){ok({champ:x[0],nom:x[1].name,type:x[1].type||"application/octet-stream",data:String(l.result).split(",")[1]||""})};l.onerror=non;l.readAsDataURL(x[1])})}))}).then(function(files){
+var corps=new Blob([JSON.stringify(champs),String.fromCharCode(10),JSON.stringify(files)],{type:"text/plain"});
+var x=new XMLHttpRequest();x.open("POST","/api/apply");x.timeout=600000;
+x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(100*e.loaded/e.total);b.textContent=p<100?"Envoi : "+p+" %":"Enregistrement, patientez…";m.textContent=""}};
+x.onload=function(){var j=null;try{j=JSON.parse(x.responseText)}catch(_){}
+if(j&&j.ok)recu(j.ref);else if(j&&j.error)echec(j.error);else echec("Le serveur a échoué (code "+x.status+"). Avant de renvoyer, contactez le FIC.")};
+x.onerror=x.ontimeout=function(){m.textContent="Connexion interrompue. Vérification de la réception…";verifier()};
+x.send(corps)}).catch(function(){echec("Impossible de lire un des fichiers. Choisissez-les à nouveau.")})})})();`;
 
 
 // ===================== FICHIERS INTÉGRÉS (ne pas modifier) =====================
