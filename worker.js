@@ -85,6 +85,7 @@ export default {
       if (p === "/api/stats" && req.method === "GET") return json(await getStats(env));
       if (p === "/robots.txt") return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://fond-innovation-climatique.info-uafic.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
       if (p === "/sitemap.xml") return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://fond-innovation-climatique.info-uafic.workers.dev/</loc></url></urlset>', { headers: { "content-type": "application/xml; charset=utf-8" } });
+      if (p === "/api/actualites") return json({ onu: await actualites(env), blog: await blog(env) });
       if (p === "/api/contact" && req.method === "POST") return await contact(req, env);
       if (p === "/api/apply" && req.method === "POST") return await apply(req, env, ctx);
       if (p === "/api/status" && req.method === "GET") {
@@ -155,6 +156,25 @@ async function enBase64(f) {
   const buf = await f.arrayBuffer(), u = new Uint8Array(buf);
   return typeof u.toBase64 === "function" ? u.toBase64() : b64(buf);
 }
+const FLUX_ONU = "https://news.un.org/feed/subscribe/fr/news/topic/climate-change/feed/rss.xml";
+const texteXml = v => String(v || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+async function enCache(env, cle, duree, charger) {
+  try { const c = await env.FIC_KV.get(cle); if (c) return JSON.parse(c); } catch (_) {}
+  let liste = [];
+  try { liste = await charger(); } catch (_) {}
+  try { await env.FIC_KV.put(cle, JSON.stringify(liste), { expirationTtl: liste.length ? duree : 600 }); } catch (_) {}
+  return liste;
+}
+const actualites = env => enCache(env, "actu_onu", 10800, async () => {
+  const x = await (await fetch(FLUX_ONU, { headers: { "user-agent": "FIC-site" } })).text();
+  const champ = (bloc, n) => texteXml((bloc.match(new RegExp("<" + n + "[^>]*>([\\s\\S]*?)</" + n + ">")) || [])[1]);
+  return x.split("<item>").slice(1, 7).map(b => ({ titre: champ(b, "title"), lien: champ(b, "link"), date: champ(b, "pubDate") }))
+    .filter(a => a.titre && a.lien.startsWith("https://news.un.org/"));
+});
+const blog = env => enCache(env, "blog_fic", 1800, async () => {
+  const j = await (await fetch(env.SHEETS_WEBHOOK)).json();
+  return Array.isArray(j.articles) ? j.articles.slice(0, 12) : [];
+});
 async function contact(req, env) {
   const fd = await req.formData();
   if (fd.get("website")) return json({ ok: true, ref: "MSG-OK" });
@@ -410,6 +430,15 @@ function go(n){a[i].classList.remove("on");nav.children[i].classList.remove("on"
 function play(){clearInterval(t);t=setInterval(function(){go(i+1)},5000)}
 a.forEach(function(x,n){var b=document.createElement("button");b.type="button";b.setAttribute("aria-label","Thème "+(n+1));b.onclick=function(){go(n);play()};nav.appendChild(b)});
 nav.children[0].classList.add("on");play()})();</script>
+<section id="actualites" class="wrap"><p class="eyebrow">À la une</p><h2>Trois appels pour passer des idées à l’action</h2><article class="une"><p>Eaux vives, Jeunes bâtisseurs verts et Déchets, ressources d’avenir : le FIC invite les porteurs de solutions en RDC à soumettre leurs projets.</p><p><strong>Date limite : 15 janvier 2027</strong>, avec une prolongation prévue de 5 jours, jusqu’au 20 janvier.</p><a class="btn" href="#appels">Lire les appels</a></article></section>
+<section id="blog" class="wrap"><p class="eyebrow">Blog</p><h2>Conseils et analyses</h2><div class="cg" id="blogl"><article class="cc"><p class="eyebrow">Guide</p><h3>Préparer un dossier solide</h3><details><summary>Lire l’article</summary><p>Partez d’un problème précis et décrivez les personnes touchées. Fixez des résultats mesurables, puis reliez chaque dépense à une activité. Joignez la note de projet, les pièces administratives et les lettres d’engagement.</p></details></article><article class="cc"><p class="eyebrow">Inclusion</p><h3>Placer les femmes au cœur du projet</h3><details><summary>Lire l’article</summary><p>Associez les femmes dès le diagnostic, réservez-leur une place dans les comités, adaptez les horaires des formations et suivez leur part dans les bénéfices. Prévoyez aussi la prévention des violences basées sur le genre.</p></details></article></div></section>
+<section id="nouvelles" class="wrap"><p class="eyebrow">Mise à jour automatique</p><h2>Actualités climat dans le monde</h2><div class="cg" id="onul"><p>Chargement…</p></div><p class="small">Source : ONU Info. Chaque titre ouvre l’article original. Ces actualités ne concernent pas des activités du FIC.</p></section>
+<style>.une{border-left:6px solid #c99a2e;background:#f3f6f9;padding:22px;border-radius:8px}#onul a{color:#0b2e4a;font-weight:700}</style>
+<script>(function(){function el(t,x,p){var e=document.createElement(t);if(x)e.textContent=x;p.appendChild(e);return e}
+fetch("/api/actualites").then(function(r){return r.json()}).then(function(j){var o=document.getElementById("onul");o.innerHTML="";
+j.onu.forEach(function(a){var c=el("article","",o);c.className="cc";var d=new Date(a.date);if(!isNaN(d))el("p",d.toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}),c).className="small";var l=el("a",a.titre,el("h3","",c));l.href=a.lien;l.target="_blank";l.rel="noopener"});
+if(!j.onu.length)el("p","Les actualités sont momentanément indisponibles.",o);
+var b=document.getElementById("blogl");j.blog.slice().reverse().forEach(function(a){var c=document.createElement("article");c.className="cc";el("p",a.date||"Blog",c).className="eyebrow";el("h3",a.titre,c);el("p",a.texte,c);b.insertBefore(c,b.firstChild)})}).catch(function(){document.getElementById("onul").textContent="Les actualités sont momentanément indisponibles."})})();</script>
 <section id="appels" class="band"><div class="wrap"><p class="eyebrow">Appels à projets</p><h2>Trois appels ouverts en RDC</h2><p class="lead2">Publication le ${PUBLICATION_LABEL} · Date limite : ${DEADLINE_LABEL} · Durée de chaque projet : 12 mois.</p><div class="calls">${cards}</div>
 <h3>Dossier à fournir</h3><ul class="plain"><li><b>Note de projet</b> : contexte, objectifs, activités, cadre logique, chronogramme et budget.</li><li><b>Pièces administratives</b> : statuts, preuve d'existence légale, liste des responsables, rapport d'activités de l'année précédente.</li><li><b>Lettres d'engagement</b> : accord des autorités locales et des partenaires, preuve de l'apport local ou des bénéficiaires.</li></ul>
 <h3>Grille de sélection</h3><div class="scroll"><table><thead><tr><th>Critère</th><th>Poids</th><th>Ce que le comité évalue</th></tr></thead><tbody>${grille}</tbody></table></div></div></section>
@@ -449,8 +478,8 @@ if(j.ok){f.reset();m.textContent="✅ Accusé de réception : votre message a bi
 body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark),body[data-p] #financeurs{background:var(--bg)}
 body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark) h2,body[data-p] main>section:not(.slider):not(.strip):not(.dp):not(.dark) .eyebrow{color:var(--c)}
 body[data-p] .cc{border-top-color:var(--c)}</style>
-<script>(function(){var P=[["accueil","Accueil","#14532d","#f7faf7"],["apropos","Notre mission","#0f766e","#ecfaf8"],["appels","Appels à projets","#1d4ed8","#eef4ff"],["solutions","Nos solutions","#9a3412","#fff3ec"],["candidature","Proposer un projet","#6d28d9","#f5f0ff"],["message","Nous contacter","#9d174d","#fff0f6"],["faq","Questions utiles","#334155","#f1f5f9"]];
-var M={genre:"accueil",apropos:"apropos",axes:"apropos",impact:"apropos",appels:"appels",documents:"appels",processus:"appels",defis:"solutions",solutions:"solutions",candidature:"candidature",message:"message",faq:"faq",archives:"faq",financeurs:"faq"};
+<script>(function(){var P=[["accueil","Accueil","#14532d","#f7faf7"],["apropos","Notre mission","#0f766e","#ecfaf8"],["appels","Appels à projets","#1d4ed8","#eef4ff"],["actualites","Actualités et blog","#0b2e4a","#fff"],["solutions","Nos solutions","#9a3412","#fff3ec"],["candidature","Proposer un projet","#6d28d9","#f5f0ff"],["message","Nous contacter","#9d174d","#fff0f6"],["faq","Questions utiles","#334155","#f1f5f9"]];
+var M={actualites:"actualites",blog:"actualites",nouvelles:"actualites",genre:"accueil",apropos:"apropos",axes:"apropos",impact:"apropos",appels:"appels",documents:"appels",processus:"appels",defis:"solutions",solutions:"solutions",candidature:"candidature",message:"message",faq:"faq",archives:"faq",financeurs:"faq"};
 var main=document.getElementById("accueil"),B=[],c="accueil";
 Array.prototype.forEach.call(main.children,function(x){if(x.tagName!=="SECTION")return;c=M[x.id]||c;x.dataset.page=c;B.push(x)});
 var fin=document.getElementById("financeurs");if(fin){fin.dataset.page="faq";B.push(fin)}
@@ -466,14 +495,14 @@ window.addEventListener("hashchange",show);show()})();</script>
 .tabs{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;padding:10px!important}
 .tabs a{font-size:26px!important;text-align:center;border-radius:14px!important;padding:10px 4px!important;color:#fff!important;background:var(--t)!important;opacity:.82}
 .tabs a.on{opacity:1;outline:4px solid #111;outline-offset:-4px}
-.tabs a:last-child{grid-column:1/-1}@media(min-width:800px){.tabs{grid-template-columns:repeat(7,auto);justify-content:center}.tabs a:last-child{grid-column:auto}}
+@media(min-width:800px){.tabs{grid-template-columns:repeat(4,auto);justify-content:center}}
 .ban{padding:34px 20px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--c),var(--c2))}
 .ban b{display:block;font-size:36px;line-height:1.15}.ban span{display:block;font-size:20px;margin-top:8px}
 main{transform-origin:left center}main.turn{animation:turn .7s ease-out}
 @keyframes turn{from{transform:perspective(1200px) rotateY(-75deg);opacity:.2}to{transform:perspective(1200px) rotateY(0);opacity:1}}
 html,body{overflow-x:hidden}
 @media(prefers-reduced-motion:reduce){main.turn{animation:none}}</style>
-<script>(function(){var T={accueil:["Agissons pour le climat","Votre idée peut changer votre communauté","#0b7a3b"],apropos:["Qui sommes-nous ?","Des solutions locales, un impact durable","#00a693"],appels:["Financez votre projet","Trois appels ouverts en RDC","#2563ff"],solutions:["Des problèmes aux solutions","Découvrez comment agir","#ff5a00"],candidature:["Candidatez maintenant","Simple et entièrement en ligne","#9d00ff"],message:["Parlons-en","Écrivez-nous, nous vous lisons","#ff0f7b"],faq:["Vos questions","Des réponses claires","#0077e6"]};
+<script>(function(){var T={actualites:["Actualités et blog","Suivez le FIC et le climat","#0b2e4a"],accueil:["Agissons pour le climat","Votre idée peut changer votre communauté","#0b7a3b"],apropos:["Qui sommes-nous ?","Des solutions locales, un impact durable","#00a693"],appels:["Financez votre projet","Trois appels ouverts en RDC","#2563ff"],solutions:["Des problèmes aux solutions","Découvrez comment agir","#ff5a00"],candidature:["Candidatez maintenant","Simple et entièrement en ligne","#9d00ff"],message:["Parlons-en","Écrivez-nous, nous vous lisons","#ff0f7b"],faq:["Vos questions","Des réponses claires","#0077e6"]};
 var main=document.getElementById("accueil"),ban=document.createElement("div"),ids=Object.keys(T),last="";ban.className="ban";main.insertBefore(ban,main.firstChild);
 var tabs=document.querySelectorAll(".tabs a");Array.prototype.forEach.call(tabs,function(a){a.style.setProperty("--t",T[a.getAttribute("href").slice(1)][2])});
 function theme(){var id=document.body.dataset.p,t=T[id];document.body.style.setProperty("--c",t[2]);document.body.style.setProperty("--c2","#0f172a");ban.innerHTML="<b>"+t[0]+"</b><span>"+t[1]+"</span>";
@@ -489,7 +518,7 @@ main.addEventListener("touchend",function(e){var dx=e.changedTouches[0].clientX-
 .sh.cube div{transform:perspective(900px) rotateY(90deg)}.sh.tourne div{transform:rotate(12deg) scale(.6)}.sh.rideau div{clip-path:inset(0 100% 0 0)}
 @media(prefers-reduced-motion:reduce){.sh div{transition:none}}</style>
 <script>(function(){var I=["${IMG_KIVU}","${IMG_NURSERY}","${IMG_BUKAVU}","${IMG_PLANTER}"];
-var D={apropos:["glisse","#00c2a8","#0057ff",[["Qui sommes-nous ?","Des solutions locales pour le climat"],["Proches des communautés","Eaux, agriculture et déchets"],["Transparence","Des critères publiés"]]],
+var D={actualites:["glisse","#0b2e4a","#0b2e4a",[["Actualités et blog","Suivez le FIC et le climat"],["Conseils","Préparez un dossier solide"]]],apropos:["glisse","#00c2a8","#0057ff",[["Qui sommes-nous ?","Des solutions locales pour le climat"],["Proches des communautés","Eaux, agriculture et déchets"],["Transparence","Des critères publiés"]]],
 appels:["zoom","#2563ff","#8b00ff",[["Financez votre projet","Trois appels ouverts en RDC"],["Jusqu’à 47 000 $","Selon l’appel choisi"],["20 janvier 2027","Date limite prolongée"]]],
 solutions:["monte","#ff6a00","#e6005c",[["Eaux vives","Protéger les lacs et les rivières"],["Emplois verts","Entreprendre face au climat"],["Zéro gaspillage","Faire des déchets une ressource"]]],
 candidature:["cube","#9d00ff","#ff2e93",[["Candidatez","Entièrement en ligne"],["Trois documents","Note, pièces et engagements"],["Votre référence","Conservez-la après l’envoi"]]],
